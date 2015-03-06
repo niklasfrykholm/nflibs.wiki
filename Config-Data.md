@@ -1,0 +1,698 @@
+# Config data
+
+This library implements a dynamic generic data container that can hold
+bools, numbers, strings, arrays and objects. Basically, anything you can
+represent with a JSON file.
+
+## Interface
+
+```cpp
+struct nfcd_ConfigData;
+
+enum {
+	NFCD_TYPE_NULL, NFCD_TYPE_FALSE, NFCD_TYPE_TRUE, NFCD_TYPE_NUMBER, NFCD_TYPE_STRING,
+	NFCD_TYPE_ARRAY, NFCD_TYPE_OBJECT
+};
+
+#define NFCD_TYPE_MASK (0x7)
+#define NFCD_TYPE_BITS (3)
+
+typedef int nfcd_loc;
+typedef void * (*nfcd_realloc) (void *ud, void *ptr, int osize, int nsize, const char *file, int line);
+
+struct nfcd_ConfigData *nfcd_make(nfcd_realloc realloc, void *ud, int config_size, int stringtable_size);
+
+nfcd_loc nfcd_root(struct nfcd_ConfigData *cd);
+int nfcd_type(struct nfcd_ConfigData *cd, nfcd_loc loc);
+double nfcd_to_number(struct nfcd_ConfigData *cd, nfcd_loc loc);
+const char *nfcd_to_string(struct nfcd_ConfigData *cd, nfcd_loc loc);
+
+int nfcd_array_size(struct nfcd_ConfigData *cd, nfcd_loc arr);
+nfcd_loc nfcd_array_item(struct nfcd_ConfigData *cd, nfcd_loc arr, int i);
+
+int nfcd_object_size(struct nfcd_ConfigData *cd, nfcd_loc object);
+nfcd_loc nfcd_object_keyloc(struct nfcd_ConfigData *cd, nfcd_loc object, int i);
+const char *nfcd_object_key(struct nfcd_ConfigData *cd, nfcd_loc object, int i);
+nfcd_loc nfcd_object_value(struct nfcd_ConfigData *cd, nfcd_loc object, int i);
+nfcd_loc nfcd_object_lookup(struct nfcd_ConfigData *cd, nfcd_loc object, const char *key);
+
+nfcd_loc nfcd_null();
+nfcd_loc nfcd_false();
+nfcd_loc nfcd_true();
+nfcd_loc nfcd_add_number(struct nfcd_ConfigData **cd, double n);
+nfcd_loc nfcd_add_string(struct nfcd_ConfigData **cd, const char *s);
+nfcd_loc nfcd_add_array(struct nfcd_ConfigData **cd, int size);
+nfcd_loc nfcd_add_object(struct nfcd_ConfigData **cd, int size);
+void nfcd_set_root(struct nfcd_ConfigData *cd, nfcd_loc root);
+
+void nfcd_push(struct nfcd_ConfigData **cd, nfcd_loc array, nfcd_loc item);
+void nfcd_set(struct nfcd_ConfigData **cd, nfcd_loc object, const char *key, nfcd_loc value);
+void nfcd_set_loc(struct nfcd_ConfigData **cd, nfcd_loc object, nfcd_loc key, nfcd_loc value);
+
+nfcd_realloc nfcd_allocator(struct nfcd_ConfigData *cd, void **user_data);
+```
+
+### struct nfcd\_ConfigData
+
+Container for the config data.
+
+### struct nfcd\_ConfigData \*nfcd\_make(nfcd\_realloc realloc, void \*ud, int config\_size, int stringtable\_size)
+
+Creates a new `nfcd_ConfigData` object. The `realloc` function will be used for 
+allocating the data. `config_size` and `stringtable_size` specify the original size
+of the config data and the string table data. You can use 0 for a default size.
+
+### nfcd\_loc nfcd\_root(struct nfcd\_ConfigData \*cd)
+
+Returns the root item of the config data.
+
+### int nfcd\_type(struct nfcd\_ConfigData \*cd, nfcd\_loc loc)
+
+Returns the type of the config data item `loc`.
+
+### double nfcd\_to\_number(struct nfcd\_ConfigData \*cd, nfcd\_loc loc)
+
+Returns the numeric representation of `loc`.
+
+### const char \*nfcd\_to\_string(struct nfcd\_ConfigData \*cd, nfcd\_loc loc)
+
+Returns the string representation of `loc`.
+
+### int nfcd\_array\_size(struct nfcd\_ConfigData \*cd, nfcd\_loc array)
+
+Returns the number of array items in `loc`.
+
+### nfcd\_loc nfcd\_array\_item(struct nfcd\_ConfigData \*cd, nfcd\_loc array, int i)
+
+Returns the item at index `i` of the array, or `nfcd_null()` if `i` is
+beyond the end of the array.
+
+### int nfcd\_object\_size(struct nfcd\_ConfigData \*cd, nfcd\_loc obj)
+
+Returns the number of key-value pairs in `loc`.
+
+### nfcd\_loc nfcd\_object\_keyloc(struct nfcd\_ConfigData \*cd, nfcd\_loc object, int i)
+
+Returns the `i`th key as an `nfcd_loc`.
+
+### const char \*nfcd\_object\_key(struct nfcd\_ConfigData \*cd, nfcd\_loc object, int i)
+
+Returns the `i`th key as a string.
+
+### nfcd\_loc nfcd\_object\_value(struct nfcd\_ConfigData \*cd, nfcd\_loc object, int i)
+
+Returns the `i`th value.
+
+### nfcd\_loc nfcd\_object\_lookup(struct nfcd\_ConfigData \*cd, nfcd\_loc object, const char \*key)
+
+Looks up the item with the key `key` in `object` and returns its value.
+
+If there is no item with the `key`, `nfcd_null()` is returned.
+
+Note that the lookup uses linear search O(n) to find the entry with the
+specified key. Objects are assumed to be "smallish" so that the extra
+overhead for more complicated lookups (hashtables, etc) is not needed.
+If you are dealing with an object with tens of thousands of keys, consider
+holding your own lookup structures to be able to quickly find items in
+the object, without the O(n) cost of `nfcd_object_lookup()`.
+
+### nfcd\_loc nfcd\_null()
+
+Returns the `null` object. 
+
+### nfcd\_loc nfcd\_false()
+
+Returns the `false` object.
+
+### nfcd\_loc nfcd\_true()
+
+Returns the `true` object.
+
+### nfcd\_loc nfcd\_add\_number(struct nfcd\_ConfigData \*\*cdp, double n)
+
+Adds the number `n` to the config data and returns its reference.
+
+Note that if there is not room enough for the number, the data will
+be reallocated and `*cd` will be modified. This is true for all
+functions that can add data to the config data.
+
+### nfcd\_loc nfcd\_add\_string(struct nfcd\_ConfigData \*\*cdp, const char \*s)
+
+Adds the string `s` to the config data nad returns its reference.
+
+### nfcd\_loc nfcd\_add\_array(struct nfcd\_ConfigData \*\*cdp, int allocated\_size)
+
+Adds a new array, preallocated to the specified size to the config data
+and returns its reference.
+
+### nfcd\_loc nfcd\_add\_object(struct nfcd\_ConfigData \*\*cdp, int allocated\_size)
+
+Adds a new object to the config adta and returns its reference.
+
+### void nfcd\_set\_root(struct nfcd\_ConfigData \*cd, nfcd\_loc loc)
+
+Sets the root object of the config data.
+
+### void nfcd\_push(struct nfcd\_ConfigData \*\*cdp, nfcd\_loc array, nfcd\_loc item)
+
+Pushes `item` to the end of the `array`.
+
+### void nfcd\_set(struct nfcd\_ConfigData \*\*cdp, nfcd\_loc object, const char \*key, nfcd\_loc value)
+
+Sets the `key` to the `value` in the `object`.
+
+### void nfcd\_set\_loc(struct nfcd\_ConfigData \*\*cdp, nfcd\_loc object, nfcd\_loc key, nfcd\_loc value)
+
+Sets the `key` to the `value` in the `object`. Note that only string
+keys are allowed.
+
+### nfcd\_realloc nfcd\_allocator(struct nfcd\_ConfigData \*cd, void \*\*user\_data)
+
+Returns the allocateor and the user data of the config data.
+
+## Implementation
+
+```cpp
+#include <memory.h>
+#include <stdlib.h>
+#include <assert.h>
+
+struct nfst_StringTable;
+void nfst_init(struct nfst_StringTable *st, int bytes, int average_string_size);
+int nfst_allocated_bytes(struct nfst_StringTable *st);
+void nfst_grow(struct nfst_StringTable *st, int bytes);
+int nfst_to_symbol(struct nfst_StringTable *st, const char *s);
+int nfst_to_symbol_const(const struct nfst_StringTable *st, const char *s);
+const char *nfst_to_string(struct nfst_StringTable *, int symbol);
+```
+
+All the data is stored in a single buffer. A data reference (`nfcd_loc`)
+encodes the data type and the offset into this buffer in a single int.
+
+Strings are stored in an nfst_StringTable, so for strings the offset
+represents the offset into the string table.
+
+TODO: Currently the strings are stored in a separately allocated pointer,
+but we should change that.
+
+Container for the config data.
+
+```cpp
+struct nfcd_ConfigData
+{
+	int allocated_bytes;
+	int used_bytes;
+	struct nfst_StringTable *string_table;
+	nfcd_loc root;
+	nfcd_realloc realloc;
+	void *realloc_user_data;
+};
+```
+
+Header for array and object data. The data is stored in a chain of blocks.
+When the data grows dynamically, we add bigger and bigger blocks to the
+chain. When we pack the data for disk storage, these chais are coalesced
+into a single block.
+
+For an array, the data stored in a block consists of the array items:
+
+    [item] [item] ...
+
+For an object, the data consists of interleaved keys and values:
+
+    [key] [vaulue] [key] [value] ...
+
+```cpp
+struct block
+{
+	int allocated_size;
+	int size;
+	nfcd_loc next_block;
+};
+```
+
+Represents a stored item in an object block.
+
+```cpp
+struct object_item
+{
+	nfcd_loc key;
+	nfcd_loc value;
+};
+```
+
+Extracts the offset from an `nfcd_loc` item.
+
+```cpp
+#define LOC_OFFSET(loc)			((loc) >> NFCD_TYPE_BITS)
+```
+
+Extracts the type from an `nfcd_loc` item.
+
+```cpp
+#define LOC_TYPE(loc)			((loc) & NFCD_TYPE_MASK)
+```
+
+Makes an `nfcd_loc` item from object and type.
+
+```cpp
+#define MAKE_LOC(type, offset)	((type) | (offset) << NFCD_TYPE_BITS)
+
+static nfcd_loc write(struct nfcd_ConfigData **cdp, int type, void *p, int count, int zeroes);
+static struct object_item *object_item(struct nfcd_ConfigData *cd, nfcd_loc object, int i);
+
+static nfcd_loc write(struct nfcd_ConfigData **cdp, int type, void *p, int count, int zeroes)
+{
+	int total = count + zeroes;
+	struct nfcd_ConfigData *cd = *cdp;
+	while (cd->used_bytes + total > cd->allocated_bytes) {
+		int new_size = cd->allocated_bytes*2;
+		cd = cd->realloc(cd->realloc_user_data, cd, cd->allocated_bytes, new_size,
+			__FILE__, __LINE__);
+		cd->allocated_bytes = new_size;
+		*cdp = cd;
+	}
+	nfcd_loc loc = MAKE_LOC(type, cd->used_bytes);
+	memcpy((char *)cd + cd->used_bytes, p, count);
+	cd->used_bytes += count;
+	memset((char *)cd + cd->used_bytes, 0, zeroes);
+	cd->used_bytes += zeroes;
+	return loc;
+}
+```
+
+Creates a new `nfcd_ConfigData` object. The `realloc` function will be used for 
+allocating the data. `config_size` and `stringtable_size` specify the original size
+of the config data and the string table data. You can use 0 for a default size.
+
+```cpp
+struct nfcd_ConfigData *nfcd_make(nfcd_realloc realloc, void *ud, int config_size, int stringtable_size)
+{
+	if (!config_size)
+		config_size = 8*1024;
+	if (!stringtable_size)
+		stringtable_size = 8*1024;
+
+	struct nfcd_ConfigData *cd = realloc(ud, NULL, 0, config_size, __FILE__, __LINE__);
+	struct nfst_StringTable *st = realloc(ud, NULL, 0, stringtable_size, __FILE__, __LINE__);
+
+	cd->allocated_bytes = config_size;
+	cd->used_bytes = sizeof(*cd);
+	cd->string_table = st;
+	cd->root = NFCD_TYPE_NULL;
+	cd->realloc = realloc;
+	cd->realloc_user_data = ud;
+
+	nfst_init(st, stringtable_size, 15);
+
+	return cd;
+}
+```
+
+Returns the root item of the config data.
+
+```cpp
+nfcd_loc nfcd_root(struct nfcd_ConfigData *cd)
+{
+	return cd->root;
+}
+```
+
+Returns the type of the config data item `loc`.
+
+```cpp
+int nfcd_type(struct nfcd_ConfigData *cd, nfcd_loc loc)
+{
+	return LOC_TYPE(loc);
+}
+```
+
+Returns the numeric representation of `loc`.
+
+```cpp
+double nfcd_to_number(struct nfcd_ConfigData *cd, nfcd_loc loc)
+{
+	return *(double *)((char *)cd + LOC_OFFSET(loc));
+}
+```
+
+Returns the string representation of `loc`.
+
+```cpp
+const char *nfcd_to_string(struct nfcd_ConfigData *cd, nfcd_loc loc)
+{
+	return nfst_to_string(cd->string_table, LOC_OFFSET(loc));
+}
+```
+
+Returns the number of array items in `loc`.
+
+```cpp
+int nfcd_array_size(struct nfcd_ConfigData *cd, nfcd_loc array)
+{
+	struct block *arr = (struct block *)((char *)cd + LOC_OFFSET(array));
+	int sz = 0;
+	sz += arr->size;
+	while (arr->next_block) {
+		arr = (struct block *)((char *)cd + LOC_OFFSET(arr->next_block));
+		sz += arr->size;
+	}
+	return sz;
+}
+```
+
+Returns the item at index `i` of the array, or `nfcd_null()` if `i` is
+beyond the end of the array.
+
+```cpp
+nfcd_loc nfcd_array_item(struct nfcd_ConfigData *cd, nfcd_loc array, int i)
+{
+	assert(i >= 0);
+	struct block *arr = (struct block *)((char *)cd + LOC_OFFSET(array));
+	while (arr->next_block && i >= arr->size) {
+		i -= arr->size;
+		arr = (struct block *)((char *)cd + LOC_OFFSET(arr->next_block));
+	}
+	if (i >= arr->size)
+		return nfcd_null();
+	nfcd_loc *items = (nfcd_loc *)(arr + 1);
+	return items[i];
+}
+```
+
+Returns the number of key-value pairs in `loc`.
+
+```cpp
+int nfcd_object_size(struct nfcd_ConfigData *cd, nfcd_loc obj)
+{
+	struct block *block = (struct block *)((char *)cd + LOC_OFFSET(obj));
+	int sz = 0;
+	sz += block->size;
+	while (block->next_block) {
+		block = (struct block *)((char *)cd + LOC_OFFSET(block->next_block));
+		sz += block->size;
+	}
+	return sz;
+}
+```
+
+Returns the `i`th `object_item` in `loc`. Or `NULL` if `i` is beyond the
+end of the object.
+
+```cpp
+static struct object_item *object_item(struct nfcd_ConfigData *cd, nfcd_loc object, int i)
+{
+	assert(i >= 0);
+	struct block *block = (struct block *)((char *)cd + LOC_OFFSET(object));
+	while (block->next_block && i >= block->size) {
+		i -= block->size;
+		block = (struct block *)((char *)cd + LOC_OFFSET(block->next_block));
+	}
+	if (i >= block->size)
+		return NULL;
+	struct object_item *items = (struct object_item *)(block + 1);
+	return items + i;
+}
+```
+
+Returns the `i`th key as an `nfcd_loc`.
+
+```cpp
+nfcd_loc nfcd_object_keyloc(struct nfcd_ConfigData *cd, nfcd_loc object, int i)
+{
+	struct object_item *item = object_item(cd, object, i);
+	if (!item)
+		return nfcd_null();
+	return item->key;
+}
+```
+
+Returns the `i`th key as a string.
+
+```cpp
+const char *nfcd_object_key(struct nfcd_ConfigData *cd, nfcd_loc object, int i)
+{
+	struct object_item *item = object_item(cd, object, i);
+	if (!item)
+		return NULL;
+	return nfcd_to_string(cd, item->key);
+}
+```
+
+Returns the `i`th value.
+
+```cpp
+nfcd_loc nfcd_object_value(struct nfcd_ConfigData *cd, nfcd_loc object, int i)
+{
+	struct object_item *item = object_item(cd, object, i);
+	if (!item)
+		return nfcd_null();
+	return item->value;
+}
+```
+
+Looks up the item with the key `key` in `object` and returns its value.
+
+If there is no item with the `key`, `nfcd_null()` is returned.
+
+Note that the lookup uses linear search O(n) to find the entry with the
+specified key. Objects are assumed to be "smallish" so that the extra
+overhead for more complicated lookups (hashtables, etc) is not needed.
+If you are dealing with an object with tens of thousands of keys, consider
+holding your own lookup structures to be able to quickly find items in
+the object, without the O(n) cost of `nfcd_object_lookup()`.
+
+```cpp
+nfcd_loc nfcd_object_lookup(struct nfcd_ConfigData *cd, nfcd_loc object, const char *key)
+{
+	nfcd_loc key_loc = MAKE_LOC(NFCD_TYPE_STRING, nfst_to_symbol_const(cd->string_table, key));
+
+	struct block *block = (struct block *)((char *)cd + LOC_OFFSET(object));
+	while (1) {
+		struct object_item *items = (struct object_item *)(block + 1);
+		for (int i=0; i<block->size; ++i) {
+			if (key_loc == items[i].key)
+				return items[i].value;
+		}
+		if (block->next_block == 0)
+			break;
+		block = (struct block *)((char *)cd + LOC_OFFSET(block->next_block));
+	}
+
+	return nfcd_null();
+}
+```
+
+Returns the `null` object. 
+
+```cpp
+nfcd_loc nfcd_null()
+{
+	return MAKE_LOC(NFCD_TYPE_NULL, 0);
+}
+```
+
+Returns the `false` object.
+
+```cpp
+nfcd_loc nfcd_false()
+{
+	return MAKE_LOC(NFCD_TYPE_FALSE, 0);
+}
+```
+
+Returns the `true` object.
+
+```cpp
+nfcd_loc nfcd_true()
+{
+	return MAKE_LOC(NFCD_TYPE_TRUE, 0);
+}
+```
+
+Adds the number `n` to the config data and returns its reference.
+
+Note that if there is not room enough for the number, the data will
+be reallocated and `*cd` will be modified. This is true for all
+functions that can add data to the config data.
+
+```cpp
+nfcd_loc nfcd_add_number(struct nfcd_ConfigData **cdp, double n)
+{
+	return write(cdp, NFCD_TYPE_NUMBER, &n, sizeof(n), 0);
+}
+```
+
+Adds the string `s` to the config data nad returns its reference.
+
+```cpp
+nfcd_loc nfcd_add_string(struct nfcd_ConfigData **cdp, const char *s)
+{
+	struct nfcd_ConfigData *cd = *cdp;
+	struct nfst_StringTable *st = cd->string_table;
+	int sym = nfst_to_symbol(st, s);
+	while (sym < 0) {
+		int old_size = nfst_allocated_bytes(st);
+		int new_size = old_size * 2;
+		st = cd->realloc(cd->realloc_user_data,
+			st, old_size, new_size, __FILE__, __LINE__);
+		nfst_grow(st, new_size);
+		sym = nfst_to_symbol(st, s);
+	}
+
+	return MAKE_LOC(NFCD_TYPE_STRING, sym);
+}
+```
+
+Adds a new array, preallocated to the specified size to the config data
+and returns its reference.
+
+```cpp
+nfcd_loc nfcd_add_array(struct nfcd_ConfigData **cdp, int allocated_size)
+{
+	struct block a = {0};
+	a.allocated_size = allocated_size;
+	return write(cdp, NFCD_TYPE_ARRAY, &a, sizeof(a), allocated_size * sizeof(nfcd_loc));
+}
+```
+
+Adds a new object to the config adta and returns its reference.
+
+```cpp
+nfcd_loc nfcd_add_object(struct nfcd_ConfigData **cdp, int allocated_size)
+{
+	struct block a = {0};
+	a.allocated_size = allocated_size;
+	return write(cdp, NFCD_TYPE_OBJECT, &a, sizeof(a), allocated_size * sizeof(struct object_item));
+}
+```
+
+Sets the root object of the config data.
+
+```cpp
+void nfcd_set_root(struct nfcd_ConfigData *cd, nfcd_loc loc)
+{
+	cd->root = loc;
+}
+```
+
+Pushes `item` to the end of the `array`.
+
+```cpp
+void nfcd_push(struct nfcd_ConfigData **cdp, nfcd_loc array, nfcd_loc item)
+{
+	struct block *arr = (struct block *)((char *)*cdp + LOC_OFFSET(array));
+	while (arr->size == arr->allocated_size) {
+		if (arr->next_block == 0)
+			arr->next_block = nfcd_add_array(cdp, arr->allocated_size*2);
+		arr = (struct block *)((char *)*cdp + LOC_OFFSET(arr->next_block));
+	}
+	nfcd_loc *items = (nfcd_loc *)(arr + 1);
+	items[arr->size] = item;
+	++arr->size;
+}
+```
+
+Sets the `key` to the `value` in the `object`.
+
+```cpp
+void nfcd_set(struct nfcd_ConfigData **cdp, nfcd_loc object, const char *key, nfcd_loc value)
+{
+	nfcd_loc key_loc = nfcd_add_string(cdp, key);
+	nfcd_set_loc(cdp, object, key_loc, value);
+}
+```
+
+Sets the `key` to the `value` in the `object`. Note that only string
+keys are allowed.
+
+```cpp
+void nfcd_set_loc(struct nfcd_ConfigData **cdp, nfcd_loc object, nfcd_loc key, nfcd_loc value)
+{
+	struct block *block = (struct block *)((char *)*cdp + LOC_OFFSET(object));
+	while (1) {
+		struct object_item *items = (struct object_item *)(block + 1);
+		for (int i=0; i<block->size; ++i) {
+			if (items[i].key == key) {
+				items[i].value = value;
+				return;
+			}
+		}
+		if (block->size < block->allocated_size)
+			break;
+		if (block->next_block == 0)
+			block->next_block = nfcd_add_object(cdp, block->allocated_size*2);
+		block = (struct block *)((char *)*cdp + LOC_OFFSET(block->next_block));
+	}
+
+	struct object_item *items = (struct object_item *)(block + 1);
+	items[block->size].key = key;
+	items[block->size].value = value;
+	++block->size;
+}
+```
+
+Returns the allocateor and the user data of the config data.
+
+```cpp
+nfcd_realloc nfcd_allocator(struct nfcd_ConfigData *cd, void **user_data)
+{
+	*user_data = cd->realloc_user_data;
+	return cd->realloc;
+}
+
+#ifdef NFCD_UNIT_TEST
+
+	#include <stdlib.h>
+	#include <assert.h>
+
+	static void *realloc_f(void *ud, void *ptr, int osize, int nsize, const char *file, int line)
+	{
+		return realloc(ptr, nsize);
+	}
+
+	int main(int argc, char **argv)
+	{
+		struct nfcd_ConfigData *cd = nfcd_make(realloc_f, 0, 0, 0);
+		assert(nfcd_type(cd, nfcd_root(cd)) == NFCD_TYPE_NULL);
+
+		nfcd_set_root(cd, nfcd_false());
+		assert(nfcd_type(cd, nfcd_root(cd)) == NFCD_TYPE_FALSE);
+		nfcd_set_root(cd, nfcd_true());
+		assert(nfcd_type(cd, nfcd_root(cd)) == NFCD_TYPE_TRUE);
+		nfcd_set_root(cd, nfcd_null());
+		assert(nfcd_type(cd, nfcd_root(cd)) == NFCD_TYPE_NULL);
+
+		nfcd_set_root(cd, nfcd_add_number(&cd, 3.14));
+		assert(nfcd_type(cd, nfcd_root(cd)) == NFCD_TYPE_NUMBER);
+		assert(nfcd_to_number(cd, nfcd_root(cd)) == 3.14);
+
+		nfcd_set_root(cd, nfcd_add_string(&cd, "str"));
+		assert(nfcd_type(cd, nfcd_root(cd)) == NFCD_TYPE_STRING);
+		assert(strcmp(nfcd_to_string(cd, nfcd_root(cd)), "str") == 0);
+
+		nfcd_loc arr = nfcd_add_array(&cd, 16);
+		nfcd_push(&cd, arr, nfcd_add_number(&cd, 1));
+		nfcd_push(&cd, arr, nfcd_add_number(&cd, 2));
+		nfcd_push(&cd, arr, nfcd_add_number(&cd, 3));
+		assert(nfcd_type(cd, arr) == NFCD_TYPE_ARRAY);
+		assert(nfcd_array_size(cd, arr) == 3);
+		assert(nfcd_type(cd, nfcd_array_item(cd, arr, 1)) == NFCD_TYPE_NUMBER);
+		assert(nfcd_to_number(cd, nfcd_array_item(cd, arr,1)) == 2);
+		assert(nfcd_type(cd, nfcd_array_item(cd, arr, 10)) == NFCD_TYPE_NULL);
+
+		nfcd_loc obj = nfcd_add_object(&cd, 16);
+		nfcd_set(&cd, obj, "name", nfcd_add_string(&cd, "Niklas"));
+		nfcd_set(&cd, obj, "age", nfcd_add_number(&cd, 41));
+		assert(nfcd_type(cd, obj) == NFCD_TYPE_OBJECT);
+		assert(nfcd_object_size(cd, obj) == 2);
+		assert(strcmp(nfcd_object_key(cd, obj, 1), "age") == 0);
+		assert(nfcd_type(cd, nfcd_object_value(cd, obj, 0)) == NFCD_TYPE_STRING);
+		assert(strcmp(nfcd_to_string(cd, nfcd_object_value(cd, obj, 0)), "Niklas") == 0);
+		assert(nfcd_type(cd, nfcd_object_lookup(cd, obj, "age")) == NFCD_TYPE_NUMBER);
+		assert(nfcd_to_number(cd, nfcd_object_lookup(cd, obj, "age")) == 41);
+		assert(nfcd_type(cd, nfcd_object_lookup(cd, obj, "title")) == NFCD_TYPE_NULL);
+	}
+
+#endif
+```
